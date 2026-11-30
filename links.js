@@ -30,10 +30,13 @@ var style = document.createElement('style');
 style.type = 'text/css';
 style.innerHTML =
 `
-
-html, body {
-  overflow: hidden;
-  height: 100%;
+html, body{
+  background-color:black;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+body::-webkit-scrollbar {
+  display: none;
 }
 
 .center {
