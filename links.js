@@ -39,6 +39,7 @@ style.innerHTML =
 
 body{
   background-color:black;
+  overflow-x: hidden;
 }
 
 #greetings,#goodbye,#extrainfo{
@@ -87,36 +88,16 @@ a {
 }
 
 #secretbox {
-  background-image: linear-gradient(
-    115deg,
-    #e8ffff 0%,
-    #b8f0f0 20%,
-    #f0e8ff 40%,
-    #e0f8e8 60%,
-    #fff8e0 80%,
-    #e8ffff 100%
-  );
-  background-size: 200% 200%;
-  background-position: var(--pearl-x) var(--pearl-y);
+  background-image: var(--pearl-strip);
+  background-size: 100% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
   color: transparent;
 }
 
-@property --pearl-x { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
-@property --pearl-y { syntax: "<percentage>"; inherits: true; initial-value: 30%; }
-
-html {
-  animation: pearl 8s ease-in-out infinite;
-}
-
-@keyframes pearl {
-  0%   { --pearl-x: 0%;  --pearl-y: 30%; }
-  25%  { --pearl-x: 40%; --pearl-y: 70%; }
-  50%  { --pearl-x: 80%; --pearl-y: 20%; }
-  75%  { --pearl-x: 30%; --pearl-y: 80%; }
-  100% { --pearl-x: 0%;  --pearl-y: 30%; }
+:root {
+  --pearl-strip: linear-gradient(115deg, #e8ffff 0%, #b8f0f0 100%);
 }
 
 
@@ -134,12 +115,15 @@ html {
     border-style: outset;
     border-width: thick;
     padding: 4px;
-    width:fit-content;
-    max-width: 90%;
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: 100%;
+    min-width: 0;
     margin-left: auto;
     margin-right: auto;
     text-align: center;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
+    word-break: break-word;
     font-size: 30px;
     font-weight: bold;
     font-style: normal;
@@ -155,12 +139,15 @@ html {
 #list-block {
   position: relative;
   width: 88%;
+  max-width: 100%;
   margin: auto;
+  box-sizing: border-box;
 }
 
 #resources {
   height: 30vh;
-  overflow: scroll;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: transparent;
   font-style: normal;
   -ms-overflow-style: none;
@@ -195,6 +182,8 @@ html {
   flex-direction: column;
   align-items: center;
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   margin-top: 12vh;
   margin-bottom: 0;
   font-size: x-large;
@@ -209,29 +198,28 @@ html {
   display: block;
   width: fit-content;
   max-width: 100%;
+  min-width: 0;
   margin-left: auto;
   margin-right: auto;
   text-align: center;
   white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  box-sizing: border-box;
 }
 
 #resources .pearltext {
   display: block;
   width: fit-content;
   max-width: 100%;
+  min-width: 0;
   margin-left: auto;
   margin-right: auto;
-  background-image: linear-gradient(
-    115deg,
-    #e8ffff 0%,
-    #b8f0f0 20%,
-    #f0e8ff 40%,
-    #e0f8e8 60%,
-    #fff8e0 80%,
-    #e8ffff 100%
-  );
-  background-size: 200% 200%;
-  background-position: var(--pearl-x) var(--pearl-y);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  box-sizing: border-box;
+  background-image: var(--pearl-strip);
+  background-size: 100% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -284,6 +272,64 @@ a:active{
 `;
 document.getElementsByTagName('head')[0].appendChild(style);
 
+(function startPearl() {
+  const PALETTE = ["#e8ffff", "#b8f0f0", "#f0e8ff", "#e0f8e8", "#fff8e0"];
+  const root = document.documentElement;
+  const SECONDS_PER_WIDTH = 8;
+
+  function hexToRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function rgbToHex(c) {
+    return "#" + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
+  }
+  function lerp(a, b, t) {
+    return a.map((v, i) => v + (b[i] - v) * t);
+  }
+  function pick(except) {
+    let c = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+    if (except && c === except) return pick(except);
+    return c;
+  }
+  function colorAt(pos) {
+    const i = Math.floor(pos);
+    const f = pos - i;
+    return lerp(colors[i], colors[i + 1], f);
+  }
+
+  const colors = [hexToRgb(pick()), hexToRgb(pick())];
+  let offset = 0;
+  let last = performance.now();
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+
+    offset += dt / SECONDS_PER_WIDTH;
+    while (offset >= 1) {
+      offset -= 1;
+      colors.shift();
+      colors.push(hexToRgb(pick(rgbToHex(colors[colors.length - 1]))));
+    }
+    while (colors.length < Math.ceil(offset) + 2) {
+      colors.push(hexToRgb(pick(rgbToHex(colors[colors.length - 1]))));
+    }
+
+    const parts = ["linear-gradient(115deg"];
+    parts.push(rgbToHex(colorAt(offset)) + " 0%");
+    for (let b = Math.ceil(offset); b < offset + 1; b++) {
+      const pct = ((b - offset) * 100).toFixed(2);
+      parts.push(rgbToHex(colors[b]) + " " + pct + "%");
+    }
+    parts.push(rgbToHex(colorAt(offset + 1)) + " 100%");
+    root.style.setProperty("--pearl-strip", parts.join(", ") + ")");
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+
 function br (s,n){return s?(s+("<br>".repeat(n))):"";}
 
 function createNameListingFromProtocol_Domain_andAppendTo_(protocol, domain,parent)
@@ -309,7 +355,7 @@ function replaceClusters(str, alphabet, replacer) {
 
 function parseMetaurl(metaurl)
 {
-    var lower = metaurl.toLowerCase();
+    var lower = metaurl.toLowerCase(); 
     lower = replaceClusters(lower, "/#", "/");
     lower = lower.at(-1)=="/" ? lower.slice(0,-1) : lower;
     var splitAt = lower.lastIndexOf("/");
@@ -345,7 +391,7 @@ async function main() {
   greetingsdiv.appendChild(secretBox);
   secretBox.innerText = renderParameters.verificationText || renderParameters.boxFiller;
 
-  // Secret tap sequence to open admin:
+  // Secret tap sequence to open admin: 
   // 1 (start) -> 2 (0.7-1.2s) -> 3 (0-300ms) -> 4 (0.7-1.2s) -> 5 (0.7-1.2s) -> 6 (0-300ms)
   (function () {
     const steps = [
