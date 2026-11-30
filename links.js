@@ -31,6 +31,10 @@ style.type = 'text/css';
 style.innerHTML =
 `
 
+html, body {
+  overflow: hidden;
+  height: 100%;
+}
 
 .center {
   text-align: center;
